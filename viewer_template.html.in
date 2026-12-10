@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VGGT-Ω 點雲檢視器</title>
+<style>
+:root{--bg:#fff;--fg:#191919;--mut:#666;--card:#f6f6f5;--bd:#e2e2e0;--ac:#257de0}
+@media (prefers-color-scheme:dark){:root{--bg:#191919;--fg:#efefef;--mut:#9c9c9c;--card:#222;--bd:#353535;--ac:#338ced}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.65 -apple-system,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.w{max-width:1500px;margin:0 auto;padding:14px 16px 40px}
+h1{font-size:21px;margin:.1em 0}
+.sub{color:var(--mut);font-size:13px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;margin-top:12px}
+@media(max-width:980px){.main{grid-template-columns:1fr}}
+#stage{position:relative;background:#0f1319;border-radius:10px;overflow:hidden;height:72vh;min-height:440px;border:1px solid var(--bd)}
+#cv{width:100%;height:100%;display:block;touch-action:none}
+#hud{position:absolute;left:10px;top:8px;color:#cfd8e6;font-size:12.5px;pointer-events:none;text-shadow:0 1px 2px #000}
+#legend{position:absolute;left:10px;bottom:8px;color:#cfd8e6;font-size:12px;pointer-events:none;text-shadow:0 1px 2px #000;line-height:1.7}
+#legend i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:middle}
+#bigPlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;padding:10px 26px;border-radius:999px;border:0;background:var(--ac);color:#fff;cursor:pointer;box-shadow:0 2px 14px #000a}
+.panel{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.panel h3{margin:0 0 8px;font-size:14px}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
+.row label{font-size:13px;color:var(--mut);min-width:64px}
+input[type=range]{flex:1;min-width:100px;accent-color:var(--ac)}
+select,button{font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+.chk{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}.chk label{display:flex;gap:4px;align-items:center;cursor:pointer}
+#thumb{width:100%;border-radius:6px;display:block;background:#000}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+td,th{padding:2px 4px;border-bottom:1px solid var(--bd);text-align:right}th{color:var(--mut);font-weight:600}
+td:first-child,th:first-child{text-align:left}
+.scroll{max-height:220px;overflow:auto}
+.tip{font-size:12.5px;color:var(--mut)}.warn{color:#d9822b}
+#err{display:none;background:#c0392b;color:#fff;padding:8px 12px;border-radius:8px;margin:8px 0}
+</style>
+</head>
+<body><div class="w">
+<h1 id="ttl"></h1>
+<div class="sub">VGGT-Ω 共用影格串接 · 沒有使用 ground truth · 座標單位是 VGGT 的任意單位(不是公尺) · 拖曳旋轉、滾輪縮放、右鍵平移</div>
+<div id="err"></div>
+<div class="main">
+  <div id="stage"><canvas id="cv"></canvas><div id="hud"></div>
+    <div id="legend"><i style="background:#ff6b6b"></i>估計的相機軌跡 &nbsp; <i style="background:#ffc933"></i>目前影格的相機視錐</div>
+    <button id="bigPlay">▶ 播放動畫</button></div>
+  <div>
+    <div class="panel"><h3>播放</h3>
+      <div class="row"><button class="p" id="play">▶ 播放</button><button id="rewind">⏮</button>
+        <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        <label style="min-width:0"><input type="checkbox" id="loop" checked> 循環</label></div>
+      <div class="row"><input type="range" id="frame" min="0" max="1" step="1" value="0"></div>
+      <div class="tip" id="flabel"></div>
+      <img id="thumb" alt="目前影格">
+      <div class="tip">點雲隨影格累積出現,軌跡與視錐逐步延伸。</div></div>
+    <div class="panel"><h3>顯示</h3>
+      <div class="chk">
+        <label><input type="checkbox" id="lPts" checked>點雲</label>
+        <label><input type="checkbox" id="lPath" checked>軌跡</label>
+        <label><input type="checkbox" id="lCam" checked>視錐</label>
+        <label><input type="checkbox" id="only">只看目前影格</label>
+        <label><input type="checkbox" id="bybatch">依批次上色</label>
+        <label><input type="checkbox" id="spin">自動旋轉</label></div>
+      <div class="row"><label>點大小</label><input type="range" id="psize" min="0.3" max="4" step="0.1" value="1.2"></div>
+      <div class="row"><button id="vDef">預設視角</button><button id="vTop">俯視</button><button id="vFar">拉遠</button></div></div>
+    <div class="panel"><h3>串接品質</h3><div class="tip" id="stats"></div>
+      <div class="scroll"><table id="links"></table></div>
+      <div class="tip">殘差 = 共用影格的對應點在串接後的誤差中位數,佔點雲分散範圍的比例。沒有真值,所以只能用這種內部指標檢查。</div></div>
+  </div>
+</div></div>
+<script>/*__THREE__*/</script>
+<script>/*__ORBIT__*/</script>
+<script>const DATA=/*__DATA__*/;</script>
+<script>
+"use strict";
+window.addEventListener("error",e=>{const b=document.getElementById("err");b.style.display="block";b.textContent="頁面程式發生錯誤:"+e.message;});
+(function(){
+const $=id=>document.getElementById(id), D=DATA;
+const bytes=s=>{const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;};
+$("ttl").textContent="點雲:"+D.title;
+const stage=$("stage"), cv=$("cv");
+let renderer=null;
+try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});}catch(e){stage.innerHTML='<p style="color:#efefef;padding:20px">這個瀏覽器無法啟用 WebGL。</p>';}
+if(!renderer)return;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2)); renderer.setClearColor(0x0f1319,1);
+const scene=new THREE.Scene(), pr=D.view.pr;
+const camera=new THREE.PerspectiveCamera(50,1,pr*0.002,pr*60); camera.up.set(...D.up);
+const controls=new THREE.OrbitControls(camera,cv); controls.enableDamping=true; controls.dampingFactor=0.12; controls.autoRotateSpeed=1.4;
+
+// ---- 點雲 (圓點)：aFid <= uFrame 的點才顯示，所以會隨影格累積
+const n=D.npts, pos=new Float32Array(bytes(D.pos).buffer), cu=bytes(D.col), fu=new Uint16Array(bytes(D.fid).buffer);
+const col=new Float32Array(n*3), colB=new Float32Array(n*3), fid=new Float32Array(n);
+const pal=[];for(let i=0;i<D.nb;i++)pal.push(new THREE.Color().setHSL(0.75*(1-i/Math.max(1,D.nb-1)),0.85,0.55));
+for(let i=0;i<n;i++){const c=pal[D.cams[fu[i]].b];
+  col[3*i]=cu[3*i]/255;col[3*i+1]=cu[3*i+1]/255;col[3*i+2]=cu[3*i+2]/255;colB[3*i]=c.r;colB[3*i+1]=c.g;colB[3*i+2]=c.b;fid[i]=fu[i];}
+const g=new THREE.BufferGeometry();
+g.setAttribute("position",new THREE.BufferAttribute(pos,3));g.setAttribute("aCol",new THREE.BufferAttribute(col,3));
+g.setAttribute("aColB",new THREE.BufferAttribute(colB,3));g.setAttribute("aFid",new THREE.BufferAttribute(fid,1));
+const mat=new THREE.ShaderMaterial({vertexShader:`uniform float uFrame,uSize,uPx,uMode,uOnly;
+attribute vec3 aCol,aColB;attribute float aFid;varying vec3 vC;
+void main(){vC=mix(aCol,aColB,uMode);bool on=uOnly>0.5?abs(aFid-uFrame)<0.5:aFid<=uFrame+0.5;
+vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=on?projectionMatrix*mv:vec4(2.0,2.0,2.0,1.0);
+gl_PointSize=on?max(1.6,uSize*uPx/(-mv.z)):0.0;}`,
+  fragmentShader:`varying vec3 vC;void main(){vec2 d=gl_PointCoord-vec2(0.5);if(dot(d,d)>0.25)discard;gl_FragColor=vec4(vC,1.0);}`,
+  uniforms:{uFrame:{value:D.n-1},uSize:{value:pr*0.005},uPx:{value:700},uMode:{value:0},uOnly:{value:0}}});
+const pts=new THREE.Points(g,mat);pts.frustumCulled=false;scene.add(pts);
+
+// ---- 相機軌跡與目前影格的視錐
+const rT=pr*0.006, redM=new THREE.MeshBasicMaterial({color:0xff6b6b}), up=new THREE.Vector3(0,1,0), P=D.cams.map(c=>new THREE.Vector3(...c.pos));
+const dots=[],segs=[],pathGroup=new THREE.Group();scene.add(pathGroup);
+const sg=new THREE.SphereGeometry(rT*1.5,10,8);
+P.forEach((p,i)=>{const d=new THREE.Mesh(sg,redM);d.position.copy(p);pathGroup.add(d);dots.push(d);
+  if(i){const dir=p.clone().sub(P[i-1]),L=dir.length(),s=new THREE.Mesh(new THREE.CylinderGeometry(rT,rT,1,6),redM);
+    s.position.copy(p).add(P[i-1]).multiplyScalar(0.5);if(L>1e-9)s.quaternion.setFromUnitVectors(up,dir.normalize());s.scale.y=Math.max(L,1e-9);pathGroup.add(s);segs.push(s);}});
+const fg=new THREE.BufferGeometry();fg.setAttribute("position",new THREE.BufferAttribute(new Float32Array(48),3));
+const frus=new THREE.LineSegments(fg,new THREE.LineBasicMaterial({color:0xffc933}));frus.frustumCulled=false;scene.add(frus);
+function frustum(c,s){const R=c.R,p=c.pos,w=.8*s,h=.6*s,d=1.2*s,o=[];
+  const q=[[-w,-h,d],[w,-h,d],[w,h,d],[-w,h,d]].map(v=>[0,1,2].map(r=>p[r]+R[3*r]*v[0]+R[3*r+1]*v[1]+R[3*r+2]*v[2]));
+  for(let i=0;i<4;i++)o.push(...p,...q[i],...q[i],...q[(i+1)%4]);return o;}
+
+// ---- 狀態與繪圖
+let cur=D.n-1, playing=false, acc=0, dirty=true;
+function layers(){pts.visible=$("lPts").checked;pathGroup.visible=$("lPath").checked;frus.visible=$("lCam").checked;}
+function setFrame(f){cur=Math.max(0,Math.min(D.n-1,f));$("frame").value=cur;mat.uniforms.uFrame.value=cur;
+  dots.forEach((d,i)=>d.visible=i<=cur);segs.forEach((s,i)=>s.visible=i+1<=cur);
+  frus.geometry.attributes.position.array.set(frustum(D.cams[cur],D.frustum));frus.geometry.attributes.position.needsUpdate=true;
+  $("flabel").textContent=`影格 ${cur+1} / ${D.n} · 第 ${D.cams[cur].b+1} / ${D.nb} 批 · ${D.cams[cur].t.toFixed(1)} 秒`;
+  $("thumb").src=D.thumbs[cur];dirty=true;}
+function apply(){mat.uniforms.uSize.value=pr*0.005*parseFloat($("psize").value);mat.uniforms.uMode.value=$("bybatch").checked?1:0;
+  mat.uniforms.uOnly.value=$("only").checked?1:0;controls.autoRotate=$("spin").checked;layers();dirty=true;}
+function view(name){const t=D.view.pc,flip=D.up[1]>0;let r=pr*2.6,d=flip?[.5,.35,1]:[.5,-.35,-1];
+  if(name==="top")d=flip?[0,1,.02]:[0,-1,-.02];if(name==="far")r=pr*5;
+  const L=Math.hypot(...d);camera.position.set(t[0]+d[0]/L*r,t[1]+d[1]/L*r,t[2]+d[2]/L*r);controls.target.set(...t);controls.update();dirty=true;}
+function resize(){renderer.setSize(stage.clientWidth,stage.clientHeight,false);camera.aspect=stage.clientWidth/stage.clientHeight;camera.updateProjectionMatrix();
+  mat.uniforms.uPx.value=stage.clientHeight*renderer.getPixelRatio()/(2*Math.tan(camera.fov*Math.PI/360));dirty=true;}
+function setPlaying(v){playing=v;$("play").textContent=v?"⏸ 暫停":"▶ 播放";if(v){$("bigPlay").style.display="none";if(cur>=D.n-1){acc=0;setFrame(0);}else acc=cur;}}
+$("play").onclick=()=>setPlaying(!playing);$("bigPlay").onclick=()=>setPlaying(true);
+cv.addEventListener("pointerdown",()=>{$("bigPlay").style.display="none";});
+$("rewind").onclick=()=>{acc=0;setFrame(0);};
+$("frame").oninput=e=>{setPlaying(false);setFrame(parseInt(e.target.value));};
+["lPts","lPath","lCam","only","bybatch","spin","psize"].forEach(id=>$(id).addEventListener("input",apply));
+$("vDef").onclick=()=>view("def");$("vTop").onclick=()=>view("top");$("vFar").onclick=()=>view("far");
+controls.addEventListener("change",()=>dirty=true);window.addEventListener("resize",resize);
+
+// ---- 品質資訊
+const worst=D.links.reduce((m,l)=>Math.max(m,l.residual),0), nwarn=D.links.filter(l=>l.warn.length).length;
+$("stats").innerHTML=`${D.n} 張影格 · ${D.nb} 批 · 點雲 ${D.ply_points.toLocaleString()} 點(此頁顯示 ${D.npts.toLocaleString()} 點)<br>每批 ${D.params.batch} 張、重疊 ${D.params.overlap} 張、解析度 ${D.params.res}px<br>`+
+  (D.links.length?`連接殘差最大 ${worst.toFixed(2)}%`+(nwarn?` · <span class="warn">${nwarn} 個連接有警告</span>`:" · 沒有警告"):"只有 1 批,沒有連接");
+$("links").innerHTML="<tr><th>連接</th><th>尺度</th><th>殘差</th></tr>"+D.links.map(l=>`<tr><td>第 ${l.link} → ${l.link+1} 批</td><td>${l.scale.toFixed(3)}</td><td>${l.residual.toFixed(2)}%${l.warn.length?' <span class="warn" title="'+l.warn.join(";")+'">⚠</span>':""}</td></tr>`).join("");
+$("frame").max=D.n-1;
+$("hud").textContent="拖曳旋轉 · 滾輪縮放 · 右鍵平移";
+resize();apply();setFrame(D.n-1);view("def");
+let last=performance.now();
+(function tick(now){const dt=Math.min((now-last)/1000,0.25)||0;last=now;
+  if(playing){acc+=dt*parseFloat($("speed").value)*2.5;let f=Math.floor(acc);
+    if(f>=D.n){if($("loop").checked){acc=0;f=0;}else{f=D.n-1;setPlaying(false);}}
+    if(f!==cur)setFrame(f);}
+  controls.update();if(dirty){renderer.render(scene,camera);dirty=false;}requestAnimationFrame(tick);})(performance.now());
+})();
+</script>
+</body>
+</html>

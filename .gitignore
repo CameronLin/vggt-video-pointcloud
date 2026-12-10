@@ -1,0 +1,19 @@
+# User-requested: do not upload generated HTML files (viewers and reports).
+*.html
+
+# Runtime inputs, outputs, and model intermediates.
+input/
+runs/
+*.pt
+
+# Backup of the Jetson test environment: contains a copy of Meta's VGGT-Omega source
+# (FAIR Noncommercial Research License) and machine-specific names. Never publish it.
+jetson-vggt-backup/
+
+# Local working notes for resuming work.
+HANDOFF*.md
+
+# Python local files.
+__pycache__/
+*.py[cod]
+.venv/

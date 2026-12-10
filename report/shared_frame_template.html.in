@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>共用影格：把一批一批的 VGGT 結果接成同一張地圖</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f5f2; --surface: #ffffff; --ink: #191919; --ink2: #5c5c5c; --line: #e3e1dc; --line2: #b9b6ae; --soft: #efeeea;
+  --accent: #1757ac; --accent-bg: #e8f0fb; --warn-bg: #fff5e0; --warn-line: #e5a100; --bad: #d03a3a; --ok: #0a7a1b;
+  --ca: #257de0; --cb: #f47230; --cs: #f2a600;
+  --p1: #257de0; --p2: #f47230; --p3: #00b894; --p4: #f2a600; --p5: #ee7fac; --p6: #008a17; --p7: #6a4ce2; --p8: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #101010; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #2e2e2e; --line2: #555; --soft: #222;
+    --accent: #6aabf1; --accent-bg: #16263a; --warn-bg: #2a2412; --warn-line: #d28e05; --bad: #f06a6a; --ok: #0aac23;
+    --ca: #338ced; --cb: #e76624; --cs: #d28e05;
+    --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05; --p5: #e24d8b; --p6: #0aac23; --p7: #9887ef; --p8: #eb6263;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.8; font-size: 16px;
+  font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif; }
+code { font-family: "Cascadia Mono", Consolas, "SFMono-Regular", monospace; font-size: .86em; background: var(--soft); padding: .08em .38em; border-radius: 4px; }
+a { color: var(--accent); }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
+b.a { color: var(--ca); } b.b { color: var(--cb); }
+
+header.hero { background: var(--surface); border-bottom: 1px solid var(--line); padding: 54px 0 34px; }
+.eyebrow { color: var(--ink2); font-size: .85rem; letter-spacing: .06em; margin: 0 0 10px; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); margin: 0 0 14px; line-height: 1.25; }
+.lead { color: var(--ink2); max-width: 46em; margin: 0; font-size: 1.05rem; }
+.four { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 26px; counter-reset: n; }
+.four div { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px 12px 54px; position: relative; font-size: .92rem; line-height: 1.55; counter-increment: n; }
+.four div::before { content: counter(n); position: absolute; left: 14px; top: 12px; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--bg); font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.four b { display: block; margin-bottom: 2px; }
+
+nav.toc { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+nav.toc .wrap { display: flex; gap: 4px 18px; overflow-x: auto; padding-top: 9px; padding-bottom: 9px; white-space: nowrap; }
+nav.toc a { color: var(--ink2); text-decoration: none; font-size: .86rem; padding: 2px 0; border-bottom: 3px solid transparent; }
+nav.toc a:hover, nav.toc a.on { color: var(--ink); border-bottom-color: var(--accent); }
+
+section { padding: 50px 0 6px; scroll-margin-top: 44px; }
+section h2 { font-size: 1.55rem; margin: 0 0 4px; line-height: 1.3; }
+section h2 .no { display: inline-block; min-width: 1.7em; color: var(--ink2); font-weight: 600; }
+.sec-lead { color: var(--ink2); margin: 0 0 20px; max-width: 46em; }
+h3 { font-size: 1.08rem; margin: 26px 0 8px; }
+p { margin: 0 0 12px; max-width: 46em; }
+ul, ol { margin: 0 0 12px; padding-left: 1.3em; max-width: 46em; }
+li { margin: 3px 0; }
+pre.math { background: var(--soft); border-radius: 10px; padding: 12px 16px; font-size: .84rem; line-height: 1.75; overflow-x: auto; margin: 10px 0 14px; font-family: "Cascadia Mono", Consolas, "SFMono-Regular", monospace; }
+.callout { border-left: 4px solid var(--accent); background: var(--accent-bg); padding: 12px 18px; border-radius: 0 10px 10px 0; margin: 16px 0; max-width: 52em; }
+.callout.warn { border-left-color: var(--warn-line); background: var(--warn-bg); }
+.callout .tag { font-weight: 700; display: block; margin-bottom: 2px; }
+.callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+
+/* 互動小實驗 */
+.widget { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px 16px; margin: 18px 0 22px; }
+.widget > .wt { font-weight: 700; font-size: .95rem; margin-bottom: 2px; }
+.widget > .wd { color: var(--ink2); font-size: .86rem; margin: 0 0 10px; max-width: none; line-height: 1.6; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin: 8px 0 10px; font-size: .86rem; }
+.ctl label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink2); }
+.ctl output { font-family: "Cascadia Mono", Consolas, monospace; color: var(--ink); min-width: 3.2em; display: inline-block; }
+input[type=range] { width: 150px; accent-color: var(--accent); }
+.btn { font: inherit; font-size: .86rem; padding: 4px 14px; border: 1px solid var(--line2); background: var(--surface); color: var(--ink); border-radius: 8px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+canvas { display: block; width: 100%; background: var(--soft); border-radius: 10px; }
+.cv3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cv2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.cap { font-size: .8rem; color: var(--ink2); margin: 4px 2px 0; line-height: 1.5; }
+.cap b { color: var(--ink); }
+@media (max-width: 760px) { .cv3, .cv2 { grid-template-columns: 1fr; } }
+.read { font-family: "Cascadia Mono", Consolas, monospace; font-size: .8rem; background: var(--soft); border-radius: 10px; padding: 10px 14px; margin-top: 10px; line-height: 1.75; overflow-x: auto; white-space: pre; }
+table.t { border-collapse: collapse; width: 100%; font-size: .86rem; }
+table.t th, table.t td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.t th { background: var(--soft); color: var(--ink2); font-size: .78rem; white-space: nowrap; }
+table.t td.n, table.t th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin: 10px 0 14px; }
+.tw table.t { min-width: 560px; }
+.leg { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .8rem; color: var(--ink2); margin: 4px 0 6px; }
+.leg i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.leg i.ring { border-radius: 50%; background: none; border: 2.5px solid var(--cs); }
+.leg i.x { background: none; position: relative; }
+.leg i.x::before { content: "×"; position: absolute; left: 1px; top: -4px; color: var(--bad); font-weight: 700; font-size: 15px; }
+
+.pxwrap { display: grid; grid-template-columns: 300px 1fr; gap: 14px; align-items: start; }
+@media (max-width: 760px) { .pxwrap { grid-template-columns: 1fr; } }
+.photo { position: relative; width: 300px; max-width: 100%; touch-action: none; cursor: crosshair; }
+.photo img { width: 100%; display: block; border-radius: 10px; border: 1px solid var(--line); }
+.photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: none; }
+.grids { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.tabs { display: flex; gap: 6px; margin: 8px 0; }
+.bar { display: inline-block; height: 8px; border-radius: 4px; background: var(--cb); vertical-align: middle; margin-left: 6px; }
+details { margin: 8px 0; max-width: 52em; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 2px 16px; }
+details summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+details[open] summary { margin-bottom: 2px; }
+details p:last-child { margin-bottom: 10px; }
+footer { border-top: 1px solid var(--line); color: var(--ink2); font-size: .86rem; padding: 24px 0 56px; margin-top: 50px; }
+</style>
+</head>
+<body>
+
+<header class="hero"><div class="wrap">
+  <p class="eyebrow">VGGT-Ω · 共用影格法</p>
+  <h1>共用影格：把一批一批的結果，接成同一張地圖</h1>
+  <p class="lead">VGGT 一次只放得下幾張照片，所以整段影片要分批處理。每一批算出來的 3D 都在自己的座標系裡，彼此對不上。「共用影格」就是讓相鄰兩批刻意包含同樣的幾張照片，用它們當橋，把兩個座標系接起來。這份頁面用圖和可以操作的小實驗，一步一步說明它怎麼運作。</p>
+  <div class="four">
+    <div><b>同一張照片放進相鄰兩批</b>各算一次，所以兩批都有它的 3D 結果。</div>
+    <div><b>同一個像素＝同一個點</b>兩批的第 k 個像素對應同一個實體點，不用特徵匹配。</div>
+    <div><b>用大量點對求轉換</b>穩健地解出縮放 s、旋轉 R、平移 t (Sim(3))。</div>
+    <div><b>搬動整批，逐批累乘</b>第 2 批搬到第 1 批，第 3 批再接上去，依此類推。</div>
+  </div>
+</div></header>
+
+<nav class="toc"><div class="wrap">
+  <a href="#s1">問題</a><a href="#s2">什麼是共用</a><a href="#s3">同一個像素</a><a href="#s4">像素變 3D</a><a href="#s5">求轉換</a><a href="#s6">逐批累乘</a><a href="#s7">實測數字</a><a href="#s8">程式對照</a><a href="#s9">常見疑問</a>
+</div></nav>
+
+<main>
+
+<section id="s1"><div class="wrap">
+  <h2><span class="no">1</span>問題：每一批的座標系是各自獨立的</h2>
+  <p class="sec-lead">Jetson 只有 8 GB 記憶體，768 解析度下 VGGT 每批約放 4 張照片 (GPU 峰值約 3.5 GB)，所以要分批。但分批之後，每一批的結果都只屬於那一批。</p>
+  <ul>
+    <li>3D 座標的<b>原點</b>大約在該批第 1 張照片的相機。</li>
+    <li>3D 座標的<b>方向</b>跟著那張相機的朝向走。</li>
+    <li>3D 座標的<b>尺度</b>由 VGGT 每批各自決定，不是公尺。</li>
+  </ul>
+  <p>所以同一面牆、同一張桌子，在第 1 批和第 2 批裡的座標完全不同。下面是一個簡化成平面 (俯視) 的示意：左邊是第 1 批畫出來的地圖，中間是第 2 批畫出來的，兩張各用各的座標系。右邊是把第 2 批搬進第 1 批座標系的結果，拖曳滑桿看它怎麼對上。</p>
+
+  <div class="widget">
+    <div class="wt">示意：兩批各畫各的地圖，再接起來</div>
+    <p class="wd">這是簡化成 2D 的示意，不是真實點雲。黃色圓圈 = 兩批都看得到的地方 (共用影格看到的牆面)。</p>
+    <div class="leg"><span><i style="background:var(--ca)"></i>第 1 批 (A) 的點</span><span><i style="background:var(--cb)"></i>第 2 批 (B) 的點</span><span><i class="ring"></i>共用影格看到的地方</span></div>
+    <div class="cv3">
+      <div><canvas id="ciA" style="height:230px"></canvas><div class="cap"><b>第 1 批的座標系</b>：原點 (十字) 在它的第 1 張照片的相機</div></div>
+      <div><canvas id="ciB" style="height:230px"></canvas><div class="cap"><b>第 2 批的座標系</b>：同一個場景，但原點、方向、尺度都不同</div></div>
+      <div><canvas id="ciM" style="height:230px"></canvas><div class="cap"><b>把 B 搬進 A 的座標系</b>：藍圈與橘圈重疊的地方就是共用的部分</div></div>
+    </div>
+    <div class="ctl"><label>對齊進度 <input type="range" id="introT" min="0" max="100" value="0"><output id="introTo">0%</output></label><button class="btn" id="introPlay">播放對齊</button><button class="btn" id="introReset">回到起點</button></div>
+  </div>
+</div></section>
+
+<section id="s2"><div class="wrap">
+  <h2><span class="no">2</span>「共用」到底是什麼</h2>
+  <p class="sec-lead">共用影格 = <b>同一個影像檔，被放進相鄰的兩批</b>。兩批互不相干地各自推論，所以共用影格會被 VGGT 算兩次。</p>
+  <p>切批次的方式很單純：每批 <code>size</code> 張，下一批的起點往後移 <code>size − overlap</code> 張，這樣相鄰兩批就剛好重疊 <code>overlap</code> 張。預設是每批 4 張、重疊 2 張。</p>
+  <pre class="math">stride = size − overlap
+批數   = ⌈ (N − overlap) / stride ⌉
+連接數 = 批數 − 1              每個連接用 overlap 張共用影格</pre>
+  <div class="widget">
+    <div class="wt">試試看：改變影格數、每批張數、重疊張數</div>
+    <p class="wd">每一列是一批，每一格是一張影格 (實際流程是每隔 1 秒取一張)。黃色格 = 同時出現在相鄰兩批的共用影格。</p>
+    <div class="ctl">
+      <label>影格數 N <input type="range" id="plN" min="4" max="45" value="10"><output id="plNo"></output></label>
+      <label>每批張數 <input type="range" id="plS" min="2" max="8" value="4"><output id="plSo"></output></label>
+      <label>重疊張數 <input type="range" id="plO" min="1" max="3" value="2"><output id="plOo"></output></label>
+      <button class="btn" id="plP1">IMG_8875 (35 張)</button><button class="btn" id="plP2">IMG_8877 (43 張)</button>
+    </div>
+    <div id="plSvg"></div>
+    <div class="read" id="plRead"></div>
+  </div>
+  <div class="callout warn"><span class="tag">代價</span><p>共用影格要多算一次。上面的讀數會顯示「實際推論的影格數」是原本的幾倍。重疊越多，接得越穩，但推論越慢。目前預設是 2 張，我沒有做過重疊 1 張與 2 張的對照，所以不能說 2 張一定比較好。</p></div>
+</div></section>
+
+<section id="s3"><div class="wrap">
+  <h2><span class="no">3</span>怎麼知道兩批的 P<sub>A</sub>、P<sub>B</sub> 是同一個點</h2>
+  <p class="sec-lead">不需要「找出來」，是<b>天生就對好的</b>。</p>
+  <ol>
+    <li>兩批用的是<b>同一個影像檔</b>，縮放成同樣大小 (解析度相同，否則舊結果不會沿用)。</li>
+    <li>VGGT 輸出的深度圖是一個和影像像素一一對齊的網格：第 (u, v) 格的深度，就是影像第 (u, v) 個像素的深度。</li>
+    <li>同一個像素看到的，是現實中同一個點 (光線穿過這個像素，打到的第一個表面)。</li>
+  </ol>
+  <p>所以第 1 批深度圖的第 k 格，和第 2 批深度圖的第 k 格，指的是同一個點。程式裡就是 <code>world_points()</code> 固定「逐列由左到右」的順序回傳每個像素的 3D 點，<code>link()</code> 再對兩批用<b>同一組索引</b>取點。</p>
+  <div class="callout warn"><span class="tag">要分清楚</span><p>「哪個像素對哪個像素」是精確的，但「這個點在 3D 的哪裡」是<b>估計</b>的。P<sub>A</sub> 和 P<sub>B</sub> 是兩批各自對同一個實體點的位置估計，各有誤差，而且在不同的座標系裡。</p></div>
+
+  <div class="widget">
+    <div class="wt">操作：把滑鼠移到照片上，選一個像素</div>
+    <p class="wd">照片是 IMG_8875 的第 2 張影格 (它是第 1 個連接的共用影格之一)。下方讀數是<b>示意</b>：深度是我假設的；縮放、旋轉角與平移長度取自 IMG_8875 第 1 個連接的實測值；相機內參取自存檔；旋轉軸與平移方向是假設。</p>
+    <div class="pxwrap">
+      <div>
+        <div class="photo" id="photo"><img id="pxImg" alt="IMG_8875 第 2 張影格"><canvas id="pxOv"></canvas></div>
+        <div class="cap">像素 (u, v) 以 <span id="pxWH"></span> 的 VGGT 輸入影像計</div>
+      </div>
+      <div>
+        <div class="grids">
+          <div><canvas id="pxGA" style="height:200px"></canvas><div class="cap"><b class="a">第 1 批</b>算出的深度圖 (示意)</div></div>
+          <div><canvas id="pxGB" style="height:200px"></canvas><div class="cap"><b class="b">第 2 批</b>算出的深度圖 (示意)</div></div>
+        </div>
+        <div class="cap">兩張深度圖的<b>同一格</b>（同一個索引 k）就是同一個像素。</div>
+      </div>
+    </div>
+    <div class="read" id="pxRead"></div>
+  </div>
+</div></section>
+
+<section id="s4"><div class="wrap">
+  <h2><span class="no">4</span>像素怎麼變成 3D 點</h2>
+  <p class="sec-lead">VGGT 對每個像素給一個深度 d，再加上相機的內參 K 與外參 [R | t]，就能算出該像素在這一批座標系裡的 3D 位置。</p>
+  <pre class="math">① 像素 → 相機座標：   x_cam = K⁻¹ · [u, v, 1]ᵀ × d
+                       即  x = (u − cx) / fx × d      y = (v − cy) / fy × d      z = d
+② 相機座標 → 批次座標： x_batch = Rᵀ · (x_cam − t)
+                       (外參是 x_cam = R·x_batch + t，這一步是它的反運算)</pre>
+  <ul>
+    <li><b>fx、fy、cx、cy</b>：焦距與主點 (內參)，由 VGGT 預測 (不是相機標定值)。</li>
+    <li><b>d</b>：深度，單位是 VGGT 的任意單位。</li>
+    <li><b>R、t</b>：外參，把批次座標轉成相機座標。第 1 張照片的相機大約就是原點 (R ≈ I、t ≈ 0)。</li>
+  </ul>
+  <p>同一個像素在兩批裡，第 ① 步的射線方向 (u, v 決定) 是一樣的。差別在於第 ① 步的<b>深度 d</b> (兩批各自估計，尺度也不同)，以及第 ② 步的<b>外參 R、t</b> (兩批各自決定)。這兩項正是之後 Sim(3) 的縮放、旋轉與平移要補回來的。</p>
+  <div class="widget">
+    <div class="wt">操作：拖曳像素位置與深度，看 3D 點在哪裡 (俯視圖)</div>
+    <p class="wd">相機在下方，往上看。藍點 = 影像平面上的像素，橘點 = 還原出來的 3D 點。內參用 IMG_8875 的存檔值。</p>
+    <div class="ctl">
+      <label>欄 u <input type="range" id="ucU" min="0" max="431" value="316"><output id="ucUo"></output></label>
+      <label>深度 d <input type="range" id="ucD" min="5" max="50" value="20"><output id="ucDo"></output></label>
+    </div>
+    <canvas id="ucCv" style="height:300px"></canvas>
+    <div class="read" id="ucRead"></div>
+  </div>
+</div></section>
+
+<section id="s5"><div class="wrap">
+  <h2><span class="no">5</span>求轉換：穩健的 Sim(3)</h2>
+  <p class="sec-lead">有了共用影格上幾萬個點對 (P<sub>B</sub>, P<sub>A</sub>)，就要解出一組轉換，把 B 的座標搬到 A 的座標系。</p>
+  <h3>先篩出「兩邊都可信」的像素</h3>
+  <pre class="math">m  = finite(pa) ∧ finite(pb)
+   ∧ conf_A ≥ median(conf_A)  ∧  conf_B ≥ median(conf_B)       兩批各自的信心都要在前 50%
+   ∧ depth_A > 0  ∧  depth_B > 0
+ii = 隨機抽 ≤ 15,000 個 m 為真的像素索引                           每張共用影格；A、B 用同一組 ii
+XA = pa[ii]，XB = pb[ii]                                          兩張共用影格接在一起，最多 30,000 對</pre>
+  <h3>再解 Sim(3)：Y ≈ s · R · X + t (X = XB，Y = XA)</h3>
+  <pre class="math">mx, my = mean(X), mean(Y)；   Xc = X − mx，   Yc = Y − my
+U, Σ, Vᵀ = SVD( Ycᵀ · Xc / N )                   3×3 交叉協方差矩陣
+D = diag(1, 1, sign(det(U·Vᵀ)))                  det &lt; 0 時修正鏡射
+R = U · D · Vᵀ
+s = trace(Σ · D) / mean(|Xc|²)
+t = my − s · R · mx</pre>
+  <p>這是封閉解 (Umeyama 演算法)，不用迭代。Sim(3) 有 7 個自由度：旋轉 3 + 平移 3 + 縮放 1。<b>一定要有縮放</b>，因為每批的尺度各自決定。</p>
+  <h3>VGGT 的深度有些地方會估錯，所以要「穩健」</h3>
+  <p>邊緣、反光、遠處的深度常常不準，這些離群點會把解拉歪。所以程式反覆擬合 6 輪，每輪只留誤差最小的 80%。殘差 (relative residual) 用<b>所有</b>點算，除以點雲的分散程度，所以不受場景大小影響。</p>
+  <pre class="math">idx = 全部的點
+重複 6 次：  (s, R, t) = umeyama(X[idx], Y[idx])
+            r   = | s·R·X + t − Y |                對「所有」點算誤差
+            idx = { r ≤ quantile(r, 0.8) }         只留最吻合的 80%
+最後再用 idx 擬合一次
+residual = median(r) / median( |Y − mean(Y)| )</pre>
+
+  <div class="widget">
+    <div class="wt">試試看：有離群點時，穩健擬合為什麼比較好 (2D 示意)</div>
+    <p class="wd">模擬一批共用影格的點對：左邊是第 2 批 (B) 座標系裡的點，右邊是第 1 批 (A) 座標系。程式用 2D 的相似變換 (縮放 + 旋轉 + 平移)，原理和 3D 的 Sim(3) 相同。紅色 × = 被剔除的點。先把「輪數」拉到 0 (一般最小平方，不剔除)，再一輪一輪往後看。</p>
+    <div class="ctl">
+      <label>雜訊 <input type="range" id="rbN" min="0" max="5" step="0.5" value="1"><output id="rbNo"></output></label>
+      <label>離群點 <input type="range" id="rbO" min="0" max="30" step="1" value="12"><output id="rbOo"></output></label>
+      <button class="btn" id="rbNew">換一組隨機資料</button>
+    </div>
+    <div class="ctl">
+      <label>穩健擬合輪數 <input type="range" id="rbK" min="0" max="6" value="6"><output id="rbKo"></output></label>
+      <label>搬動進度 <input type="range" id="rbT" min="0" max="100" value="100"><output id="rbTo"></output></label>
+      <button class="btn" id="rbPlay">播放搬動</button>
+    </div>
+    <div class="leg"><span><i style="background:var(--ca)"></i>A 的點 (目標)</span><span><i style="background:var(--cb)"></i>B 的點 (搬動前左 / 搬動後右)</span><span><i class="x"></i>這一輪被剔除的點</span></div>
+    <div class="cv2">
+      <div><canvas id="rbL" style="height:260px"></canvas><div class="cap"><b>第 2 批 (B) 的座標系</b></div></div>
+      <div><canvas id="rbR" style="height:260px"></canvas><div class="cap"><b>第 1 批 (A) 的座標系</b>：藍 = A，橘圈 = 搬動後的 B</div></div>
+    </div>
+    <div class="read" id="rbRead"></div>
+  </div>
+</div></section>
+
+<section id="s6"><div class="wrap">
+  <h2><span class="no">6</span>搬動整批，逐批累乘</h2>
+  <p class="sec-lead">轉換是用共用影格求的，但搬動的是<b>整個第 2 批</b>，包括只有第 2 批才有的新影格。這樣地圖就接長了。</p>
+  <pre class="math">S[0] = (1, I, 0)                         單位轉換，第 1 批就是基準
+S[i] = S[i−1] ∘ M_i                      M_i = 「第 i+1 批 → 第 i 批」的轉換
+                                         先用 M_i 換到前一批，再用 S[i−1] 換到第 1 批
+合成： (sa, Ra, ta) ∘ (sb, Rb, tb) = (sa·sb,  Ra·Rb,  sa·Ra·tb + ta)</pre>
+  <p>每個連接的轉換都帶一點誤差，而且每一批內部本身也會有一點失真 (相似變換修不掉)。累乘越多次，誤差越大，所以<b>越後面的批次漂移越大</b>。如果路徑走回起點，首尾本來應該重合，卻會對不上，這就是之後做回環最佳化的原因。</p>
+  <div class="widget">
+    <div class="wt">操作：一批一批把地圖接起來，並看誤差怎麼累積 (2D 示意)</div>
+    <p class="wd">灰色虛線 = 真實形狀 (只有這個示意才有，實際流程沒有真值)。上排是每一批在<b>自己的座標系</b>裡的樣子，黃色圈 = 和前後批共用的部分。按「接上下一批」，看它被搬進第 1 批的座標系。把「批內失真」調大，看首尾的差距。</p>
+    <div class="ctl">
+      <label>批數 <input type="range" id="chN" min="3" max="8" value="4"><output id="chNo"></output></label>
+      <label>批內失真 <input type="range" id="chD" min="0" max="8" step="0.5" value="3"><output id="chDo"></output></label>
+      <label>點的雜訊 <input type="range" id="chZ" min="0" max="1" step="0.1" value="0.3"><output id="chZo"></output></label>
+    </div>
+    <div class="ctl"><button class="btn" id="chNext">接上下一批</button><button class="btn" id="chAll">全部接上</button><button class="btn" id="chPlay">自動播放</button><button class="btn" id="chReset">重來</button><button class="btn" id="chNew">換一組隨機資料</button></div>
+    <div id="chThumbs" class="cv2" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:10px"></div>
+    <canvas id="chMain" style="height:340px"></canvas>
+    <div class="read" id="chRead"></div>
+  </div>
+</div></section>
+
+<section id="s7"><div class="wrap">
+  <h2><span class="no">7</span>實測數字</h2>
+  <p class="sec-lead">下面是兩支影片的真實結果 (Jetson Orin NX，預設設定：解析度 768、每批 4 張、重疊 2 張)。</p>
+  <h3>每個連接的共用影格與對齊結果</h3>
+  <div class="tabs"><button class="btn on" id="tab1">IMG_8875</button><button class="btn" id="tab2">IMG_8877</button></div>
+  <div id="linkTbl"></div>
+  <h3>這次用到的像素：為什麼是 768，不是 512</h3>
+  <div class="tw"><table class="t" id="resTbl"></table></div>
+  <div id="resNote"></div>
+</div></section>
+
+<section id="s8"><div class="wrap">
+  <h2><span class="no">8</span>程式對照</h2>
+  <p class="sec-lead">每一步在 <code>vggt_pipeline.py</code> 的位置 (行號是產生這份頁面時的行號)。</p>
+  <div class="tw"><table class="t" id="refTbl"></table></div>
+  <p>完整的程式流程圖見 <a href="VGGT_pipeline_flowchart.html">VGGT_pipeline_flowchart.html</a>，兩支影片的完整成果見 <a href="VGGT_pipeline_report.html">VGGT_pipeline_report.html</a>。</p>
+</div></section>
+
+<section id="s9"><div class="wrap">
+  <h2><span class="no">9</span>常見疑問</h2>
+  <details><summary>為什麼不用特徵匹配 (SIFT、LightGlue) 找對應點？</summary><p>共用影格法的對應是天生的：同一個影像檔，第 k 個像素就是第 k 個像素，不需要匹配。我們先前測過 SIFT 與 SuperPoint + LightGlue，在 1 fps 的資料上效果都不好 (LightGlue 有 2/10 個連接失敗)，共用影格法最穩定。</p></details>
+  <details><summary>為什麼同一張照片在兩批裡的 3D 結果不一樣？</summary><p>因為每一批裡還有其他照片。VGGT 是整批一起看的，同一張影像在不同的「同伴」之中，預測的深度與相機會有些微差異。所以兩份 3D 點只是「差一個相似變換，再加一點小誤差」。實測的相對殘差約 0.3%–1.8%。</p></details>
+  <details><summary>只共用 1 張夠嗎？為什麼預設是 2 張？</summary><p>我沒有做過 1 張與 2 張的對照，所以不能說 2 張一定比較好。多一張可以多取一個視角的點 (預設兩張各最多取 15,000 個像素，共 30,000 對)，代價是每多一張就多算一次推論。</p></details>
+  <details><summary>算出來的是真實尺度 (公尺) 嗎？</summary><p>不是。座標以第 1 批為基準，單位是 VGGT 的任意單位。需要公尺的話，要另外量一段實際距離來換算。</p></details>
+  <details><summary>為什麼兩批要用同樣的解析度？</summary><p>因為「第 k 個像素對應第 k 個像素」只有在兩批的影像網格完全一樣時才成立。程式在決定舊結果能不能沿用時，也會要求影格清單與解析度都相同。</p></details>
+  <details><summary>誤差會累積，怎麼辦？</summary><p>走回起點時可以做回環最佳化：把首尾附近的影格另外跑一批，多得到一條「首尾相連」的約束，再把所有連接一起調整。這項在這份頁面之外，見程式流程圖的「回環」部分。</p></details>
+</div></section>
+
+</main>
+<footer><div class="wrap">共用影格：把一批一批的 VGGT 結果接成同一張地圖。互動示意是 2D 簡化版，用來說明原理；實測數字取自 runs/ 的 JSON。重新產生：<code>node report/build_shared_frame.js</code></div></footer>
+
+<script>
+const DATA = /*__DATA__*/null;
+
+// ====================================================================== 共用工具
+const TAU = Math.PI * 2;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const redraws = [];
+const onRedraw = (f) => { redraws.push(f); f(); };
+const redrawAll = () => redraws.forEach((f) => f());
+addEventListener("resize", redrawAll);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawAll);
+const sgn = (x, d = 3) => (x < 0 ? "−" : "+") + Math.abs(x).toFixed(d);
+const f = (x, d = 2) => Number(x).toFixed(d);
+const median = (a) => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const quantile = (a, q) => { const b = [...a].sort((x, y) => x - y); const p = (b.length - 1) * q, i = Math.floor(p); return b[i] + (b[Math.min(i + 1, b.length - 1)] - b[i]) * (p - i); };
+function prep(c) {
+  const dpr = Math.max(1, window.devicePixelRatio || 1), r = c.getBoundingClientRect();
+  const w = Math.max(10, r.width), h = Math.max(10, r.height);
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  g.font = "12px 'Segoe UI','Microsoft JhengHei',sans-serif";
+  return { g, w, h };
+}
+function mulberry(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function gauss(r) { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * r()); }
+function tween(ms, fn, done) { const t0 = performance.now(); (function step(now) { const k = Math.min(1, (now - t0) / ms); fn(k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2); if (k < 1) requestAnimationFrame(step); else if (done) done(); })(t0); }
+function bindRange(id, outId, fmtf, cb) { const el = $("#" + id), out = $("#" + outId); const upd = () => { out.textContent = fmtf(+el.value); cb(+el.value); }; el.addEventListener("input", upd); upd(); return { el, set(v) { el.value = v; upd(); } }; }
+
+// 2D 相似變換 (縮放 s、旋轉 th、平移 tx, ty)：p' = s·R(th)·p + t
+const R2 = (T, p) => { const c = Math.cos(T.th) * T.s, s = Math.sin(T.th) * T.s; return [c * p[0] - s * p[1] + T.tx, s * p[0] + c * p[1] + T.ty]; };
+const inv2 = (T) => { const s = 1 / T.s, th = -T.th, c = Math.cos(th) * s, sn = Math.sin(th) * s; return { s, th, tx: -(c * T.tx - sn * T.ty), ty: -(sn * T.tx + c * T.ty) }; };
+const comp2 = (A, B) => { const t = R2(A, [B.tx, B.ty]); return { s: A.s * B.s, th: A.th + B.th, tx: t[0], ty: t[1] }; };   // 先 B 再 A
+const ID2 = { s: 1, th: 0, tx: 0, ty: 0 };
+function fit2(X, Y, idx) {                 // Y ≈ s·R·X + t，最小平方的封閉解 (2D 的 Umeyama，用複數乘法)
+  let mx = 0, my = 0, nx = 0, ny = 0; idx.forEach((i) => { mx += X[i][0]; my += X[i][1]; nx += Y[i][0]; ny += Y[i][1]; });
+  const n = idx.length; mx /= n; my /= n; nx /= n; ny /= n;
+  let re = 0, im = 0, den = 0;
+  idx.forEach((i) => { const a = X[i][0] - mx, b = X[i][1] - my, c = Y[i][0] - nx, d = Y[i][1] - ny; re += a * c + b * d; im += a * d - b * c; den += a * a + b * b; });
+  const cr = re / den, ci = im / den;
+  return { s: Math.hypot(cr, ci), th: Math.atan2(ci, cr), tx: nx - (cr * mx - ci * my), ty: ny - (cr * my + ci * mx) };
+}
+const spread = (Y) => { const mx = Y.reduce((a, p) => a + p[0], 0) / Y.length, my = Y.reduce((a, p) => a + p[1], 0) / Y.length; return median(Y.map((p) => Math.hypot(p[0] - mx, p[1] - my))); };
+const relRes = (T, X, Y) => median(X.map((p, i) => { const q = R2(T, p); return Math.hypot(q[0] - Y[i][0], q[1] - Y[i][1]); })) / spread(Y) * 100;
+
+function view(w, h, pts, pad = 20) {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  pts.forEach((p) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+  const s = Math.min((w - 2 * pad) / ((x1 - x0) || 1), (h - 2 * pad) / ((y1 - y0) || 1)), ox = (w - s * (x1 - x0)) / 2 - s * x0, oy = (h - s * (y1 - y0)) / 2;
+  return { s, X: (p) => ox + s * p[0], Y: (p) => h - (oy + s * (p[1] - y0)) };
+}
+const dot = (g, v, p, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(v.X(p), v.Y(p), r, 0, TAU); g.fill(); };
+const ring = (g, v, p, r, c, w = 1.6) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(v.X(p), v.Y(p), r, 0, TAU); g.stroke(); };
+const xmark = (g, v, p, r, c) => { const x = v.X(p), y = v.Y(p); g.strokeStyle = c; g.lineWidth = 1.8; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x - r, y + r); g.lineTo(x + r, y - r); g.stroke(); };
+const cross = (g, v, p, c, lab) => { const x = v.X(p), y = v.Y(p); g.strokeStyle = c; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x - 7, y); g.lineTo(x + 7, y); g.moveTo(x, y - 7); g.lineTo(x, y + 7); g.stroke(); g.fillStyle = c; if (lab) g.fillText(lab, x + 8, y - 6); };
+const label = (g, t, x, y, c) => { g.fillStyle = c; g.fillText(t, x, y); };
+
+// 示意用的場景：房間輪廓的俯視圖 (有一個凹槽)
+const ROOM = [[0, 0], [10, 0], [10, 6], [6, 6], [6, 4], [4, 4], [4, 6], [0, 6], [0, 0]];
+function scenePts(step = 0.12) {
+  const P = [];
+  for (let i = 0; i < ROOM.length - 1; i++) { const [x0, y0] = ROOM[i], [x1, y1] = ROOM[i + 1], L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(L / step)); for (let k = 0; k < n; k++) P.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]); }
+  return P;
+}
+
+// ====================================================================== 1. 兩批各畫各的地圖
+(function () {
+  const sc = scenePts(0.16);
+  const H = { s: 0.78, th: -0.62, tx: 3.4, ty: 5.1 }, Hi = inv2(H);
+  const Apts = sc.filter((p) => p[0] <= 6.5), Bsrc = sc.filter((p) => p[0] >= 3.5);
+  const Bpts = Bsrc.map((p) => R2(H, p));
+  const shared = (p) => p[0] >= 3.5 && p[0] <= 6.5;
+  let tau = 0;
+  const Tt = (t) => ({ s: Math.pow(Hi.s, t), th: Hi.th * t, tx: Hi.tx * t, ty: Hi.ty * t });
+  function drawPanel(cv, pts, srcPts, color, title, extra) {
+    const { g, w, h } = prep(cv), v = view(w, h, pts.concat([[0, 0]]), 24);
+    pts.forEach((p, i) => dot(g, v, p, 2.4, color));
+    pts.forEach((p, i) => { if (srcPts && shared(srcPts[i])) ring(g, v, p, 4.6, css("--cs"), 1.4); });
+    cross(g, v, [0, 0], css("--ink2"), "原點");
+    label(g, title, 8, 16, css("--ink2"));
+    return { g, v };
+  }
+  onRedraw(() => {
+    drawPanel($("#ciA"), Apts, Apts, css("--ca"), "第 1 批 (A)");
+    drawPanel($("#ciB"), Bpts, Bsrc, css("--cb"), "第 2 批 (B)");
+    const cv = $("#ciM"), { g, w, h } = prep(cv);
+    const T = Tt(tau), moved = Bsrc.map((p) => R2(T, R2(H, p)));
+    const all = Apts.concat(Bsrc.map((p) => R2(Tt(0), R2(H, p))), Bsrc.map((p) => R2(Tt(1), R2(H, p))));
+    const v = view(w, h, all, 24);
+    Apts.forEach((p) => dot(g, v, p, 2.6, css("--ca")));
+    Apts.forEach((p) => { if (shared(p)) ring(g, v, p, 4.6, css("--cs"), 1.4); });
+    moved.forEach((p) => ring(g, v, p, 2.6, css("--cb"), 1.4));
+    cross(g, v, [0, 0], css("--ink2"), "A 的原點");
+    label(g, "A 的座標系" + (tau > 0.99 ? "：對齊完成" : ""), 8, 16, css("--ink2"));
+  });
+  const slider = $("#introT"), out = $("#introTo");
+  const set = (t) => { tau = t; slider.value = Math.round(t * 100); out.textContent = Math.round(t * 100) + "%"; redrawAll(); };
+  slider.addEventListener("input", () => set(+slider.value / 100));
+  $("#introPlay").addEventListener("click", () => { const t0 = tau >= 0.99 ? 0 : tau; tween(1800, (k) => set(t0 + (1 - t0) * k)); });
+  $("#introReset").addEventListener("click", () => set(0));
+})();
+
+// ====================================================================== 2. 批次規劃
+(function () {
+  const plan = (n, size, ov) => { const st = size - ov, b = []; let s = 0; for (;;) { b.push([s, Math.min(s + size, n) - 1]); if (s + size >= n) break; s += st; } return b; };
+  const N = $("#plN"), S = $("#plS"), O = $("#plO");
+  function render() {
+    const n = +N.value, size = +S.value; O.max = Math.max(1, size - 1); if (+O.value > +O.max) O.value = O.max;
+    const ov = +O.value; $("#plNo").textContent = n; $("#plSo").textContent = size; $("#plOo").textContent = ov;
+    const b = plan(n, size, ov), cs = Math.min(34, Math.floor(620 / n)), lw = 64, rh = 22, W = lw + n * cs + 6, H = 24 + b.length * rh + 8;
+    const cA = css("--ca"), cS = css("--cs"), sf = css("--soft"), ln = css("--line"), ink2 = css("--ink2");
+    let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W * 1.3}px;height:auto;display:block">`;
+    for (let c = 0; c < n; c++) if (cs >= 16 || c % 5 === 0) svg += `<text x="${lw + c * cs + cs / 2}" y="14" text-anchor="middle" font-size="11" fill="${ink2}">${c}</text>`;
+    b.forEach(([a, e], k) => {
+      const y = 22 + k * rh;
+      svg += `<text x="${lw - 8}" y="${y + 15}" text-anchor="end" font-size="11" fill="${ink2}">批 ${k + 1}</text>`;
+      for (let c = 0; c < n; c++) {
+        const inB = c >= a && c <= e, sh = inB && ((k > 0 && c <= b[k - 1][1]) || (k < b.length - 1 && c >= b[k + 1][0]));
+        svg += `<rect x="${lw + c * cs + 1}" y="${y}" width="${cs - 2}" height="${rh - 4}" rx="3" fill="${sh ? cS : inB ? cA : sf}" fill-opacity="${sh ? 0.85 : inB ? 0.55 : 1}" stroke="${sh ? cS : inB ? cA : ln}" stroke-width="1"/>`;
+      }
+    });
+    $("#plSvg").innerHTML = svg + "</svg>";
+    const tot = b.reduce((a, [s0, e]) => a + (e - s0 + 1), 0), nsh = new Set();
+    b.forEach(([a, e], k) => { if (k > 0) for (let c = a; c <= b[k - 1][1]; c++) nsh.add(c); });
+    $("#plRead").textContent =
+      `stride = ${size} − ${ov} = ${size - ov}\n批數   = ⌈(${n} − ${ov}) / ${size - ov}⌉ = ${b.length}        連接數 = ${b.length - 1}\n共用影格 (被算兩次的影格) 共 ${nsh.size} 張\n實際推論的影格數 = ${tot} 張，是原本 ${n} 張的 ${f(tot / n)} 倍`;
+  }
+  [N, S, O].forEach((e) => e.addEventListener("input", render));
+  $("#plP1").addEventListener("click", () => { N.value = 35; S.value = 4; O.value = 2; render(); });
+  $("#plP2").addEventListener("click", () => { N.value = 43; S.value = 4; O.value = 2; render(); });
+  onRedraw(render);
+})();
+
+// ====================================================================== 3. 同一個像素
+const INTR = DATA.v1.intr, L1 = DATA.v1.links[0];
+(function () {
+  const W = INTR.W, H = INTR.H, img = $("#pxImg"), photo = $("#photo"), ov = $("#pxOv");
+  img.src = DATA.img; $("#pxWH").textContent = W + "×" + H;
+  let u = Math.round(W * 0.66), v = Math.round(H * 0.5);
+  const th = L1.rotation_deg * Math.PI / 180, s = L1.scale, tn = L1.translation_norm;
+  const Rm = [[Math.cos(th), 0, Math.sin(th)], [0, 1, 0], [-Math.sin(th), 0, Math.cos(th)]];     // 示意：繞垂直軸旋轉
+  const dir = [0.756, 0, 0.655], t = dir.map((x) => x * tn);
+  const mul = (M, p) => M.map((r) => r[0] * p[0] + r[1] * p[1] + r[2] * p[2]);
+  const depthB = (uu, vv) => 1.3 + 3.4 * Math.pow(1 - vv / H, 1.2) + 0.5 * Math.abs(uu / W - 0.5);       // 示意用的深度 (假設)
+  const xcam = (uu, vv, d) => [(uu - INTR.cx) / INTR.fx * d, (vv - INTR.cy) / INTR.fy * d, d];
+  function grid(cv) {
+    const { g, w, h } = prep(cv), gw = 12, gh = 21, cw = w / gw, ch = h / gh;
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const d = depthB((i + .5) / gw * W, (j + .5) / gh * H), k = Math.max(0, Math.min(1, (d - 1.3) / 4)); g.fillStyle = `hsl(${220 - 190 * k} 45% ${cv.id === "pxGA" ? 58 : 58}%)`; g.globalAlpha = 0.85; g.fillRect(i * cw, j * ch, cw - 1, ch - 1); }
+    g.globalAlpha = 1;
+    const ci = Math.floor(u / W * gw), cj = Math.floor(v / H * gh); g.strokeStyle = css("--ink"); g.lineWidth = 2.5; g.strokeRect(ci * cw + 1, cj * ch + 1, cw - 3, ch - 3);
+    g.fillStyle = css("--ink"); g.fillText("k = " + (v * W + u).toLocaleString(), 6, 14);
+  }
+  function draw() {
+    const { g, w, h } = prep(ov), x = u / W * w, y = v / H * h;
+    g.strokeStyle = "#fff"; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.stroke(); g.strokeStyle = css("--cb"); g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.stroke();
+    g.beginPath(); g.moveTo(x - 16, y); g.lineTo(x - 11, y); g.moveTo(x + 11, y); g.lineTo(x + 16, y); g.moveTo(x, y - 16); g.lineTo(x, y - 11); g.moveTo(x, y + 11); g.lineTo(x, y + 16); g.stroke();
+    grid($("#pxGA")); grid($("#pxGB"));
+    const dB = depthB(u, v), dA = s * dB, xB = xcam(u, v, dB), xA = xcam(u, v, dA);
+    const tA = mul([[Rm[0][0], Rm[1][0], Rm[2][0]], [Rm[0][1], Rm[1][1], Rm[2][1]], [Rm[0][2], Rm[1][2], Rm[2][2]]], t).map((q) => -q);   // t_A = −Rᵀ·t
+    const PA = mul(Rm, xA.map((q, i) => q - tA[i])), PB = xB;
+    const v3 = (p) => "(" + p.map((q) => sgn(q)).join(", ") + ")";
+    const chk = mul(Rm, PB).map((q, i) => s * q + t[i]);
+    $("#pxRead").textContent =
+`像素 (u, v) = (${u}, ${v})        索引 k = v×${W} + u = ${(v * W + u).toLocaleString()}      ← 兩批用同一個 k
+                                第 1 批 (A)                      第 2 批 (B)
+這張影格在該批是            第 3 張                          第 1 張 (相機 ≈ 原點)
+深度 d (假設)               d_A = s·d_B = ${f(dA, 3).padEnd(8)}            d_B = ${f(dB, 3)}
+① x_cam = K⁻¹[u,v,1]ᵀ·d     ${v3(xA).padEnd(30)}   ${v3(xB)}
+② P = Rᵀ(x_cam − t)         P_A = ${v3(PA).padEnd(28)} P_B = ${v3(PB)}
+
+P_A 與 P_B 的數字完全不同，但它們是現實中的同一個點。兩者的關係：
+  P_A = s·R·P_B + t        s = ${f(s, 4)}，R 轉 ${f(L1.rotation_deg, 2)}°，|t| = ${f(tn, 4)}   (取自 IMG_8875 第 1 個連接)
+  驗算 s·R·P_B + t = ${v3(chk)}  ← 與 P_A 相同
+實際上兩批的預測各有誤差，殘差約 ${f(L1.residual_pct, 2)}%，所以還要用幾萬個點對一起求解 (第 5 節)。`;
+  }
+  const pick = (e) => { const r = photo.getBoundingClientRect(); u = Math.max(0, Math.min(W - 1, Math.floor((e.clientX - r.left) / r.width * W))); v = Math.max(0, Math.min(H - 1, Math.floor((e.clientY - r.top) / r.height * H))); draw(); };
+  photo.addEventListener("pointermove", pick); photo.addEventListener("pointerdown", pick);
+  img.addEventListener("load", () => { draw(); }); onRedraw(draw);
+})();
+
+// ====================================================================== 4. 像素 → 3D 點
+(function () {
+  const W = INTR.W, ucU = bindRange("ucU", "ucUo", (x) => x, draw), ucD = bindRange("ucD", "ucDo", (x) => f(x / 10, 1), draw);
+  function draw() {
+    const u = +$("#ucU").value, d = +$("#ucD").value / 10, { g, w, h } = prep($("#ucCv"));
+    const cx0 = w / 2, cy0 = h - 26, sc = (cy0 - 24) / 5.4, X = (x) => cx0 + x * sc, Z = (z) => cy0 - z * sc;
+    g.strokeStyle = css("--line"); g.lineWidth = 1; g.fillStyle = css("--ink2");
+    for (let z = 1; z <= 5; z++) { g.beginPath(); g.moveTo(10, Z(z)); g.lineTo(w - 10, Z(z)); g.stroke(); g.fillText("深度 " + z, 12, Z(z) - 3); }
+    const zp = 1, hw = (W / 2) / INTR.fx * zp, xp = (u - INTR.cx) / INTR.fx * zp, xq = (u - INTR.cx) / INTR.fx * d;
+    g.strokeStyle = css("--ink2"); g.lineWidth = 3; g.beginPath(); g.moveTo(X(-hw), Z(zp)); g.lineTo(X(hw), Z(zp)); g.stroke(); label(g, "影像平面 (示意)", X(hw) + 8, Z(zp) + 4, css("--ink2"));
+    g.fillStyle = css("--ink"); g.beginPath(); g.moveTo(X(0), Z(0)); g.lineTo(X(-0.18), Z(-0.22)); g.lineTo(X(0.18), Z(-0.22)); g.closePath(); g.fill(); label(g, "相機", X(0) + 12, Z(-0.1), css("--ink"));
+    g.strokeStyle = css("--ca"); g.lineWidth = 2; g.beginPath(); g.moveTo(X(0), Z(0)); g.lineTo(X(xq), Z(d)); g.stroke();
+    g.setLineDash([4, 4]); g.strokeStyle = css("--cb"); g.beginPath(); g.moveTo(X(xq), Z(d)); g.lineTo(X(xq), Z(0)); g.moveTo(X(xq), Z(d)); g.lineTo(X(0), Z(d)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = css("--ca"); g.beginPath(); g.arc(X(xp), Z(zp), 5, 0, TAU); g.fill();
+    g.fillStyle = css("--cb"); g.beginPath(); g.arc(X(xq), Z(d), 7, 0, TAU); g.fill(); label(g, "3D 點", X(xq) + 10, Z(d) - 8, css("--cb"));
+    $("#ucRead").textContent =
+`x = (u − cx) / fx × d = (${u} − ${INTR.cx}) / ${f(INTR.fx)} × ${f(d, 1)} = ${f(xq, 3)}
+y = (v − cy) / fy × d      (這張俯視圖只畫 x 與深度；y 是上下方向)
+z = d = ${f(d, 1)}
+→ x_cam = (${f(xq, 3)}, y, ${f(d, 1)})      射線方向由 u 決定，深度 d 決定這個點在射線上的哪裡`;
+  }
+  onRedraw(draw);
+})();
+
+// ====================================================================== 5. 穩健擬合
+(function () {
+  const st = { seed: 3, data: null };
+  function gen() {
+    const r = mulberry(st.seed * 7919 + 11), noise = +$("#rbN").value, outp = +$("#rbO").value;
+    const base = scenePts(0.12).filter((p) => p[0] >= 3.5 && p[0] <= 6.5), A = base.map((p) => p.slice());
+    const truth = { s: 0.85 + 0.4 * r(), th: (r() < 0.5 ? -1 : 1) * (0.5 + 0.9 * r()), tx: 2 + 3 * r(), ty: 1 + 2 * r() };        // A = T(B)
+    const iv = inv2(truth); let B = A.map((p) => R2(iv, p)); const sp = spread(B);
+    B = B.map((p) => [p[0] + gauss(r) * noise / 100 * sp, p[1] + gauss(r) * noise / 100 * sp]);
+    const no = Math.round(outp / 100 * B.length), xs = B.map((p) => p[0]), ys = B.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), mx = (x1 - x0) * 0.3, my = (y1 - y0) * 0.3;
+    const pool = B.map((_, i) => i); for (let k = 0; k < no; k++) { const j = k + Math.floor(r() * (pool.length - k)); [pool[k], pool[j]] = [pool[j], pool[k]]; B[pool[k]] = [x0 - mx + r() * (x1 - x0 + 2 * mx), y0 - my + r() * (y1 - y0 + 2 * my)]; }
+    const hist = []; let idx = B.map((_, i) => i);
+    for (let k = 0; k <= 6; k++) {
+      const T = fit2(B, A, idx), rr = B.map((p, i) => { const q = R2(T, p); return Math.hypot(q[0] - A[i][0], q[1] - A[i][1]); });
+      hist.push({ idx, T, rel: relRes(T, B, A) });
+      const th = quantile(rr, 0.8); idx = rr.map((e, i) => (e <= th ? i : -1)).filter((i) => i >= 0);
+    }
+    st.data = { A, B, truth, hist };
+  }
+  function draw() {
+    if (!st.data) return;
+    const { A, B, truth, hist } = st.data, k = +$("#rbK").value, tau = +$("#rbT").value / 100, h = hist[k], kept = new Set(h.idx);
+    const lcv = $("#rbL"), { g: gl, w: wl, h: hl } = prep(lcv), vl = view(wl, hl, B, 22);
+    B.forEach((p, i) => { if (kept.has(i)) dot(gl, vl, p, 3, css("--cb")); else xmark(gl, vl, p, 4, css("--bad")); });
+    const rcv = $("#rbR"), { g: gr, w: wr, h: hr } = prep(rcv);
+    const Tt = { s: Math.pow(h.T.s, tau), th: h.T.th * tau, tx: h.T.tx * tau, ty: h.T.ty * tau };
+    const moved = B.map((p) => R2(Tt, p)), fin = B.map((p) => R2(h.T, p)), vr = view(wr, hr, A.concat(B.map((p) => R2(ID2, p)), fin), 22);
+    A.forEach((p) => dot(gr, vr, p, 3, css("--ca")));
+    moved.forEach((p, i) => { if (kept.has(i)) ring(gr, vr, p, 3.6, css("--cb"), 1.5); else xmark(gr, vr, p, 4, css("--bad")); });
+    const name = k === 0 ? "一般最小平方 (沒有剔除)" : k === 6 ? "第 6 輪 (最終)" : "第 " + k + " 輪";
+    $("#rbRead").textContent =
+`${name}：用 ${h.idx.length} / ${B.length} 個點求解
+擬合結果  s = ${f(h.T.s, 3)}   旋轉 = ${f(h.T.th * 180 / Math.PI, 1)}°   相對殘差 = ${f(h.rel, 2)}%
+真實設定  s = ${f(truth.s, 3)}   旋轉 = ${f(truth.th * 180 / Math.PI, 1)}°            (模擬時設定的答案，實際流程沒有)
+${k === 0 ? "有離群點時，一般最小平方會被它們拉歪；往後拉到第 6 輪，看殘差與答案怎麼靠近。" : "每輪只留誤差最小的 80%；紅色 × 是這一輪沒被採用的點。"}`;
+  }
+  const upd = () => { $("#rbNo").textContent = f(+$("#rbN").value, 1) + "%"; $("#rbOo").textContent = $("#rbO").value + "%"; $("#rbKo").textContent = $("#rbK").value; $("#rbTo").textContent = $("#rbT").value + "%"; };
+  ["rbN", "rbO"].forEach((id) => $("#" + id).addEventListener("input", () => { upd(); gen(); draw(); }));
+  ["rbK", "rbT"].forEach((id) => $("#" + id).addEventListener("input", () => { upd(); draw(); }));
+  $("#rbNew").addEventListener("click", () => { st.seed++; gen(); draw(); });
+  $("#rbPlay").addEventListener("click", () => tween(1800, (k) => { $("#rbT").value = Math.round(k * 100); upd(); draw(); }));
+  upd(); gen(); onRedraw(draw);
+})();
+
+// ====================================================================== 6. 逐批累乘
+(function () {
+  const st = { nb: 4, seed: 5, k: 1, d: null, timer: null }, STEP = 30, OV = 8, PAL = ["--p1", "--p2", "--p3", "--p4", "--p5", "--p6", "--p7", "--p8"];
+  function gen() {
+    const r = mulberry(st.seed * 104729 + 7), nb = st.nb, M = nb * STEP, dist = +$("#chD").value / 100, noise = +$("#chZ").value / 100 * 9 / 10;
+    const truth = []; for (let i = 0; i < M; i++) { const t = i / M * TAU; truth.push([5 + 4.6 * Math.cos(t) + 0.5 * Math.cos(3 * t), 3 + 2.7 * Math.sin(t) + 0.35 * Math.sin(2 * t)]); }
+    const chunks = [];
+    for (let c = 0; c < nb; c++) {
+      const H = { s: 0.8 + 0.45 * r(), th: (r() * 2 - 1) * 1.2, tx: (r() * 2 - 1) * 4, ty: (r() * 2 - 1) * 4 }, eps = (r() * 2 - 1) * dist, ax = r() * Math.PI;
+      const idxs = []; for (let j = 0; j < STEP + OV; j++) idxs.push((c * STEP + j) % M);
+      let loc = idxs.map((i) => R2(H, truth[i])); const cx = loc.reduce((a, p) => a + p[0], 0) / loc.length, cy = loc.reduce((a, p) => a + p[1], 0) / loc.length, ux = Math.cos(ax), uy = Math.sin(ax);
+      loc = loc.map((p) => { const al = (p[0] - cx) * ux + (p[1] - cy) * uy, k = eps * al; return [p[0] + k * ux + gauss(r) * noise, p[1] + k * uy + gauss(r) * noise]; });
+      chunks.push({ H, loc });
+    }
+    st.d = { truth, chunks, M }; st.sol = solve(nb);
+  }
+  function solve(k) {
+    const { chunks } = st.d, G = [ID2], info = [null];
+    for (let i = 1; i < k; i++) {
+      const X = chunks[i].loc.slice(0, OV), Y = chunks[i - 1].loc.slice(STEP, STEP + OV).map((p) => R2(G[i - 1], p)), idx = X.map((_, j) => j), T = fit2(X, Y, idx);
+      G.push(T); info.push({ s: T.s, th: T.th, rel: relRes(T, X, Y) });
+    }
+    return { G, info };
+  }
+  function build() {
+    const box = $("#chThumbs"); box.innerHTML = ""; st.d.chunks.forEach((c, i) => { const cv = document.createElement("canvas"); cv.style.height = "130px"; cv.dataset.i = i; box.appendChild(cv); });
+  }
+  function draw() {
+    if (!st.d) return;
+    const { truth, chunks, M } = st.d, k = st.k, { G, info } = solve(k), full = st.sol;
+    $$("#chThumbs canvas").forEach((cv) => {
+      const i = +cv.dataset.i, { g, w, h } = prep(cv), v = view(w, h, chunks[i].loc.concat([[chunks[i].loc[0][0], chunks[i].loc[0][1]]]), 26), col = css(PAL[i % 8]);
+      g.globalAlpha = i < k ? 1 : 0.45; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); chunks[i].loc.forEach((p, j) => (j ? g.lineTo(v.X(p), v.Y(p)) : g.moveTo(v.X(p), v.Y(p)))); g.stroke(); g.globalAlpha = 1;
+      for (let j = 0; j < OV; j++) { ring(g, v, chunks[i].loc[j], 3.4, css("--cs"), 1.4); ring(g, v, chunks[i].loc[STEP + j], 3.4, css("--cs"), 1.4); }
+      label(g, "第 " + (i + 1) + " 批 (自己的座標系)" + (i < k ? "  ✓" : ""), 6, 14, css("--ink2"));
+    });
+    const cv = $("#chMain"), { g, w, h } = prep(cv), truthG = truth.map((p) => R2(chunks[0].H, p));
+    const allp = truthG.slice(); const gf = full.G; chunks.forEach((c, i) => c.loc.forEach((p) => allp.push(R2(gf[i], p))));
+    const v = view(w, h, allp, 26);
+    g.setLineDash([5, 5]); g.strokeStyle = css("--line2"); g.lineWidth = 2; g.beginPath(); truthG.concat([truthG[0]]).forEach((p, j) => (j ? g.lineTo(v.X(p), v.Y(p)) : g.moveTo(v.X(p), v.Y(p)))); g.stroke(); g.setLineDash([]);
+    for (let i = 0; i < k; i++) {
+      g.strokeStyle = css(PAL[i % 8]); g.lineWidth = 3; g.lineJoin = "round"; g.beginPath(); chunks[i].loc.forEach((p, j) => { const q = R2(G[i], p); j ? g.lineTo(v.X(q), v.Y(q)) : g.moveTo(v.X(q), v.Y(q)); }); g.stroke();
+      if (i > 0) for (let j = 0; j < OV; j++) ring(g, v, R2(G[i], chunks[i].loc[j]), 4, css("--cs"), 1.4);
+    }
+    const s0 = R2(G[0], chunks[0].loc[0]); dot(g, v, s0, 6, css("--ok")); label(g, "起點", v.X(s0) + 9, v.Y(s0) - 7, css("--ok"));
+    let lines = `第 1 批是基準 (S[0] = 單位轉換)。\n`;
+    for (let i = 1; i < k; i++) lines += `第 ${i + 1} 批 → 第 ${i} 批：s = ${f(info[i].s, 3)}  旋轉 = ${f(info[i].th * 180 / Math.PI, 1)}°  共用點殘差 = ${f(info[i].rel, 2)}%\n`;
+    if (k === st.nb) {
+      const e = R2(G[k - 1], chunks[k - 1].loc[STEP]); dot(g, v, e, 6, css("--bad")); label(g, "終點", v.X(e) + 9, v.Y(e) + 14, css("--bad"));
+      g.setLineDash([4, 3]); g.strokeStyle = css("--bad"); g.lineWidth = 2; g.beginPath(); g.moveTo(v.X(s0), v.Y(s0)); g.lineTo(v.X(e), v.Y(e)); g.stroke(); g.setLineDash([]);
+      let len = 0; for (let j = 0; j < truthG.length; j++) { const a = truthG[j], b = truthG[(j + 1) % truthG.length]; len += Math.hypot(a[0] - b[0], a[1] - b[1]); }
+      const gap = Math.hypot(s0[0] - e[0], s0[1] - e[1]);
+      lines += `\n全部接完：路徑走一圈回到起點，終點與起點本來應該重合，實際差 ${f(gap / len * 100, 2)}% 路徑長 (紅色虛線)。\n這就是誤差累積；失真與雜訊調大，這個差距會變大。第 1 批與最後一批其實看到同一塊地方，卻從沒被連起來。`;
+    } else lines += `\n(再按「接上下一批」，把第 ${k + 1} 批搬進第 1 批的座標系)`;
+    $("#chRead").textContent = lines.trim();
+  }
+  const upd = () => { $("#chNo").textContent = $("#chN").value; $("#chDo").textContent = f(+$("#chD").value, 1) + "%"; $("#chZo").textContent = f(+$("#chZ").value, 1) + "%"; };
+  const regen = (keep) => { st.nb = +$("#chN").value; if (!keep) st.k = 1; upd(); gen(); build(); draw(); };
+  ["chN", "chD", "chZ"].forEach((id) => $("#" + id).addEventListener("input", () => regen(false)));
+  const stop = () => { if (st.timer) { clearInterval(st.timer); st.timer = null; $("#chPlay").classList.remove("on"); } };
+  $("#chNext").addEventListener("click", () => { stop(); if (st.k < st.nb) st.k++; draw(); });
+  $("#chAll").addEventListener("click", () => { stop(); st.k = st.nb; draw(); });
+  $("#chReset").addEventListener("click", () => { stop(); st.k = 1; draw(); });
+  $("#chNew").addEventListener("click", () => { stop(); st.seed++; st.k = 1; regen(false); });
+  $("#chPlay").addEventListener("click", () => { if (st.timer) return stop(); if (st.k >= st.nb) st.k = 1; $("#chPlay").classList.add("on"); draw(); st.timer = setInterval(() => { if (st.k >= st.nb) return stop(); st.k++; draw(); }, 1100); });
+  upd(); gen(); build(); onRedraw(draw);
+})();
+
+// ====================================================================== 7. 實測數字
+(function () {
+  const fmtN = (x) => Number(x).toLocaleString("en-US");
+  function links(v) {
+    const L = DATA[v].links, mx = Math.max(...L.map((l) => l.residual_pct));
+    let h = `<div class="tw"><table class="t"><tr><th>連接</th><th>批次</th><th>共用影格</th><th class="n">通過濾除的像素</th><th class="n">抽樣點對</th><th class="n">縮放 s</th><th class="n">旋轉 °</th><th class="n">殘差 %</th></tr>`;
+    L.forEach((l) => { h += `<tr><td>${l.link}</td><td>第 ${l.from_batch + 1} 批 → 第 ${l.to_batch + 1} 批</td><td>${l.shared_frames.join("、")}</td><td class="n">${fmtN(l.pixels_passed_filter[0])} / ${fmtN(l.pixels_passed_filter[1])}</td><td class="n">${fmtN(l.samples)}</td><td class="n">${f(l.scale, 4)}</td><td class="n">${f(l.rotation_deg, 2)}</td><td class="n">${f(l.residual_pct, 2)}<span class="bar" style="width:${Math.max(2, l.residual_pct / mx * 60)}px"></span></td></tr>`; });
+    const S = DATA[v].summary;
+    $("#linkTbl").innerHTML = `<p>${DATA[v].name}：${DATA[v].frames} 張影格、${DATA[v].batches} 批、${L.length} 個連接；每個連接有 2 張共用影格。殘差中位數 <b>${f(S.med, 2)}%</b>、最大 <b>${f(S.max, 2)}%</b>。縮放 s 的範圍 ${f(Math.min(...L.map((l) => l.scale)), 2)}–${f(Math.max(...L.map((l) => l.scale)), 2)}，可見每批的尺度確實各自不同。</p>` + h + `</table></div>`;
+  }
+  $("#tab1").addEventListener("click", () => { $("#tab1").classList.add("on"); $("#tab2").classList.remove("on"); links("v1"); });
+  $("#tab2").addEventListener("click", () => { $("#tab2").classList.add("on"); $("#tab1").classList.remove("on"); links("v2"); });
+  links("v1");
+  let h = `<tr><th>設定</th><th>VGGT 實際看到的影像</th><th class="n">像素 / 張</th><th class="n">批數</th><th class="n">推論時間</th><th class="n">最終點數</th><th class="n">連接殘差 中位 / 最大</th></tr>`;
+  DATA.runs.forEach((r) => { h += `<tr><td>${r.name}</td><td>${r.w}×${r.h}</td><td class="n">${fmtN(r.px)}</td><td class="n">${r.batches}</td><td class="n">${r.infer ? f(r.infer, 0) + " 秒" : "—"}</td><td class="n">${fmtN(r.points)}</td><td class="n">${f(r.resMed, 2)}% / ${f(r.resMax, 2)}%</td></tr>`; });
+  $("#resTbl").innerHTML = h;
+  $("#resNote").innerHTML = `
+    <ul>
+      <li><b>這次兩支影片都用解析度 768</b>：IMG_8875 (直拍) 的 VGGT 輸入是 ${DATA.runs[3].w}×${DATA.runs[3].h}；IMG_8877 (橫拍) 是 ${DATA.runs[4].w}×${DATA.runs[4].h}。都是 ${fmtN(DATA.runs[3].px)} 像素 / 張，約為原始 4K (829 萬像素) 的 4%。</li>
+      <li><b>先前用 512</b>：權重的名稱就是 <code>1b_512</code>，而且 Jetson 只有 8 GB，512 解析度每批最多約 6 張。第一版 (512，每批 6 張) 只有 ${fmtN(DATA.runs[0].points)} 點，你說影片畫質低、點雲要更密集，所以我在同一支影片比較 512、640、768。</li>
+      <li><b>改成 768 的原因</b>：連接殘差最低 (${f(DATA.runs[0].resMed, 2)}% → ${f(DATA.runs[2].resMed, 2)}%)，我當時判斷細節也最清楚。代價是每批只放得下更少張 (6 → 5 → 4)，推論時間約 2.6 倍。最後再把體素縮小到 0.001，點數變成 ${fmtN(DATA.runs[3].points)}。</li>
+    </ul>
+    <div class="callout warn"><span class="tag">要注意</span><ul>
+      <li>不能把進步全歸功於解析度：解析度、每批張數、體素大小是一起改的，點數增加有一部分來自體素變細。</li>
+      <li>768 超出權重名稱標示的 512。這次畫面和殘差都比較好，但只在這兩支影片測過。</li>
+      <li>「解析度比較差」是我們當時的判斷，沒有逐項拆開驗證。</li></ul></div>`;
+  let r = `<tr><th>步驟</th><th>函式</th><th>位置</th></tr>`;
+  [["切成批次 (相鄰批重疊)", "plan_batches()", "plan_batches"], ["像素 → 該批座標系的 3D 點", "world_points()", "world_points"], ["共用影格 → 對應點 → Sim(3)", "link()", "link"], ["Umeyama 閉式解", "umeyama()", "umeyama"], ["穩健擬合 (6 輪、留 80%)", "sim3_robust()", "sim3_robust"], ["Sim(3) 合成與反轉", "s3_comp() / s3_inv()", "s3_comp"], ["逐批累乘、寫出 stitch.json", "stitch_stage()", "stitch_stage"]]
+    .forEach(([a, b, k]) => { r += `<tr><td>${a}</td><td><code>${b}</code></td><td><code>vggt_pipeline.py:${DATA.refs[k]}</code></td></tr>`; });
+  $("#refTbl").innerHTML = r;
+})();
+
+// ====================================================================== 導覽列
+(function () {
+  const links = $$("nav.toc a"), secs = links.map((a) => $(a.getAttribute("href")));
+  const spy = () => { const y = scrollY + 110; let cur = -1; secs.forEach((s, i) => { if (s && s.offsetTop <= y) cur = i; }); links.forEach((a, i) => a.classList.toggle("on", i === cur)); };
+  addEventListener("scroll", spy, { passive: true }); spy();
+})();
+</script>
+</body>
+</html>
